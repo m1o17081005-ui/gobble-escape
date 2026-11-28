@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gobble Escape — A Thanksgiving Getaway</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="wrap">
+  <header id="topbar">
+    <h1>Gobble Escape</h1>
+    <p class="tagline">One turkey. One farmer. Zero dinner invitations.</p>
+  </header>
+
+  <div id="stage">
+    <canvas id="game" width="960" height="600"></canvas>
+
+    <!-- HUD -->
+    <div id="hud" class="hidden">
+      <div class="hud-left">
+        <span>Score <b id="hud-score">0</b></span>
+        <span>Distance <b id="hud-dist">0m</b></span>
+        <span>Level <b id="hud-level">1 · Farm</b></span>
+      </div>
+      <div class="hud-right">
+        <span>Lives <b id="hud-lives">❤❤❤</b></span>
+        <span>Dash <b id="hud-dash">READY</b></span>
+        <button id="btn-sound" type="button" title="Toggle sound">♪ Sound: ON</button>
+      </div>
+    </div>
+    <div id="toast" class="hidden"></div>
+
+    <!-- Title screen -->
+    <div id="screen-title" class="screen">
+      <div class="card">
+        <div class="big-turkey" aria-hidden="true"><svg viewBox="0 0 120 100" width="84" height="70" aria-hidden="true"><g><ellipse cx="30" cy="38" rx="10" ry="22" fill="#c97b2e" transform="rotate(-28 30 38)"/><ellipse cx="60" cy="28" rx="10" ry="24" fill="#e8a838"/><ellipse cx="90" cy="38" rx="10" ry="22" fill="#c97b2e" transform="rotate(28 90 38)"/><ellipse cx="60" cy="66" rx="34" ry="26" fill="#8a5a2b"/><circle cx="60" cy="34" r="16" fill="#a06a35"/><circle cx="54" cy="30" r="2.4" fill="#222"/><path d="M74 34 L86 38 L74 42 Z" fill="#e8a838"/><path d="M66 42 q4 10 -2 14 q-4 -6 -2 -14" fill="#c0392b"/></g></svg></div>
+        <h2>GOBBLE ESCAPE</h2>
+        <p class="story">Thanksgiving is coming. The farmer has the oven on,
+        the knives are out, and you — a perfectly innocent turkey —
+        are on the menu. Run. Hide. <b>Do not get eaten.</b></p>
+        <div class="howto">
+          <div><b>Move</b> WASD / Arrow keys</div>
+          <div><b>Dash / Flap</b> Space (short burst, cools down)</div>
+          <div><b>Hide</b> stand still inside a haystack or bush</div>
+          <div><b>Goal</b> grab corn, reach the green gate to escape each level</div>
+        </div>
+        <p class="warn">Beware: the farmer chases you when he sees you, ovens burn,
+        and knives fall from the sky. He gets faster every level.</p>
+        <button id="btn-start" type="button" class="btn big">▶ Start Escaping</button>
+        <p class="tiny">Farm → Barn → Kitchen. Survive all three and you are free.</p>
+      </div>
+    </div>
+
+    <!-- Caught screen -->
+    <div id="screen-caught" class="screen hidden">
+      <div class="card">
+        <div class="big-turkey" aria-hidden="true" style="font-size:64px;color:#c0392b">✖</div>
+        <h2>CAUGHT!</h2>
+        <p class="story" id="caught-text">The farmer got you. The oven was already warm.</p>
+        <p class="stats" id="caught-stats"></p>
+        <button id="btn-retry" type="button" class="btn big">↻ Try Again</button>
+        <button id="btn-menu-caught" type="button" class="btn ghost">Back to Title</button>
+      </div>
+    </div>
+
+    <!-- Escaped screen -->
+    <div id="screen-win" class="screen hidden">
+      <div class="card">
+        <div class="big-turkey" aria-hidden="true"><svg viewBox="0 0 120 100" width="84" height="70" aria-hidden="true"><g><ellipse cx="30" cy="38" rx="10" ry="22" fill="#c97b2e" transform="rotate(-28 30 38)"/><ellipse cx="60" cy="28" rx="10" ry="24" fill="#e8a838"/><ellipse cx="90" cy="38" rx="10" ry="22" fill="#c97b2e" transform="rotate(28 90 38)"/><ellipse cx="60" cy="66" rx="34" ry="26" fill="#8a5a2b"/><circle cx="60" cy="34" r="16" fill="#a06a35"/><circle cx="54" cy="30" r="2.4" fill="#222"/><path d="M74 34 L86 38 L74 42 Z" fill="#e8a838"/><path d="M66 42 q4 10 -2 14 q-4 -6 -2 -14" fill="#c0392b"/></g></svg></div>
+        <h2>ESCAPED!</h2>
+        <p class="story">Farm, barn, kitchen — you outran them all. The turkey
+        is free, the dinner is cancelled, and the farmer is still
+        looking under haystacks.</p>
+        <p class="stats" id="win-stats"></p>
+        <button id="btn-again" type="button" class="btn big">↻ Play Again</button>
+        <button id="btn-menu-win" type="button" class="btn ghost">Back to Title</button>
+      </div>
+    </div>
+  </div>
+
+  <footer id="foot">
+    <span>WASD / Arrows — move</span><span>Space — dash</span>
+    <span>M — mute</span><span>All art drawn in code · all sounds synthesized · no downloads</span>
+  </footer>
+</div>
+<script src="js/audio.js"></script>
+<script src="js/levels.js"></script>
+<script src="js/player.js"></script>
+<script src="js/farmer.js"></script>
+<script src="js/render.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
