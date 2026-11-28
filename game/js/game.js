@@ -15,6 +15,7 @@
   var knives = [];
   var knifeTimer = 0;
   var particles = [];
+  var rings = [];   // expanding rustle rings {x, y, t}
   var score = 0;
   var lives = 3;
   var distance = 0;
@@ -64,9 +65,11 @@
     player = new Player(level.playerStart.x, level.playerStart.y);
     farmer = new Farmer(480, 150, level.farmerSpeed, level.farmerSight);
     knives = [];
+    rings = [];
     knifeTimer = 0;
     ovenHurtCd = 0;
     toast(level.intro, 2600);
+    show("exit-dist", true);
     updateHud();
   }
 
@@ -90,7 +93,9 @@
     $("caught-text").textContent = reason || "The farmer got you. The oven was already warm.";
     $("caught-stats").textContent = "Score " + score + "  •  Level " + (levelIndex + 1) + " (" + level.name + ")  •  Distance " + Math.round(distance) + "m";
     show("screen-caught", true);
+    $("screen-caught").classList.add("zoom-pulse");
     show("hud", false);
+    show("exit-dist", false);
   }
 
   function endWin() {
@@ -99,15 +104,21 @@
     AudioSys.win();
     $("win-stats").textContent = "Final score " + score + "  •  Distance " + Math.round(distance) + "m  •  Lives left " + lives;
     show("screen-win", true);
+    $("screen-win").classList.add("zoom-pulse");
     show("hud", false);
+    show("exit-dist", false);
   }
 
   function hurtPlayer(reason) {
-    if (player.invuln > 0 || state !== "playing") return;
+    if (player.invuln > 0 || player.iframes > 0 || state !== "playing") return;
     lives--;
     player.invuln = 2;
     player.squash = 0.6;
-    shake = 14;
+    shake = 18;   // ~150ms hard shake (decays at 120/s)
+    var vig = $("vignette");
+    vig.classList.remove("flash");
+    void vig.offsetWidth;   // restart the animation
+    vig.classList.add("flash");
     burst(player.x + 15, player.y + 15, "#e74c3c", 18, 160);
     AudioSys.hit();
     updateHud();
@@ -157,19 +168,44 @@
     $("hud-dist").textContent = Math.round(distance) + "m";
     $("hud-level").textContent = (levelIndex + 1) + " · " + level.name;
     $("hud-lives").textContent = "❤".repeat(Math.max(0, lives)) + "♡".repeat(Math.max(0, 3 - lives));
+    // HIDDEN pill: unmissable stealth state.
+    $("hud-hidden").style.display = (player && player.hidden) ? "" : "none";
+    // EXIT distance under the HUD.
+    if (level && player) {
+      var ed = Math.hypot(level.exit.x + level.exit.w / 2 - (player.x + 15),
+        level.exit.y + level.exit.h / 2 - (player.y + 15)) / 10;
+      $("exit-dist").textContent = "EXIT → " + Math.round(ed) + "m";
+    }
     var d = $("hud-dash");
-    if (player && player.dashReady()) { d.textContent = "READY"; d.style.color = "#7dd87d"; }
-    else if (player) { d.textContent = Math.ceil(player.dashFraction() * 100) + "%"; d.style.color = "#e8a838"; }
+    var ring = $("hud-dash-ring");
+    if (player && player.dashReady()) {
+      d.textContent = "READY"; d.style.color = "#7dd87d";
+      ring.style.background = "conic-gradient(#7dd87d 100%, rgba(255,255,255,.18) 0)";
+    } else if (player) {
+      var frac = player.dashFraction();
+      d.textContent = Math.ceil(frac * 100) + "%"; d.style.color = "#e8a838";
+      ring.style.background = "conic-gradient(#e8a838 " + Math.round(frac * 100) + "%, rgba(255,255,255,.18) 0)";
+    }
   }
 
   function update(dt) {
     time += dt;
     ovenHurtCd = Math.max(0, ovenHurtCd - dt);
-    shake = Math.max(0, shake - dt * 30);
+    shake = Math.max(0, shake - dt * 120);   // hard shake lasts ~150ms
 
     var px = player.x, py = player.y;
     player.update(dt, input, level, collideWithWalls);
     distance += Math.hypot(player.x - px, player.y - py) / 10;
+
+    // Dash trail particles.
+    if (player.dashTime > 0) {
+      particles.push({
+        x: player.x + 15 + (Math.random() - 0.5) * 20,
+        y: player.y + 15 + (Math.random() - 0.5) * 20,
+        vx: -player.vx * 0.3, vy: -player.vy * 0.3,
+        life: 0.35, maxLife: 0.35, size: 3 + Math.random() * 3, color: "#e8a838"
+      });
+    }
 
     // farmer: track velocity for wall sliding
     var fx = farmer.x, fy = farmer.y;
@@ -177,13 +213,21 @@
     farmer.vx = (farmer.x - fx) / Math.max(dt, 0.001);
     farmer.vy = (farmer.y - fy) / Math.max(dt, 0.001);
 
-    // corn pickup
+    // corn pickup: +50, but the rustle pings a nearby farmer (180px, 1.5s)
     level.corn.forEach(function (c) {
       if (!c.taken && Math.hypot(c.x - (player.x + 15), c.y - (player.y + 15)) < 26) {
         c.taken = true;
         score += 50;
         burst(c.x, c.y, "#f2c230", 10, 100);
+        rings.push({ x: c.x, y: c.y, t: 0 });
         AudioSys.pickup();
+        AudioSys.rustle();
+        var fd = Math.hypot(farmer.x + farmer.w / 2 - (player.x + 15),
+          farmer.y + farmer.h / 2 - (player.y + 15));
+        if (fd < 180) {
+          farmer.ping(player.x + 15, player.y + 15, 1.5);
+          toast("Rustle! The farmer heard that!", 1200);
+        }
       }
     });
 
@@ -196,7 +240,8 @@
       }
     });
 
-    // falling knives
+    // falling knives: telegraph 0.6s (ground shadow + warning sound)
+    // before the knife starts falling.
     if (level.knifeRate > 0) {
       knifeTimer += dt;
       var interval = 1 / level.knifeRate;
@@ -204,13 +249,19 @@
         knifeTimer = 0;
         knives.push({
           x: 40 + Math.random() * 880, y: -20,
-          vy: level.knifeSpeed, rot: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 3
+          vy: level.knifeSpeed, rot: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 3,
+          state: "warn", warnT: 0.6
         });
-        AudioSys.knife();
+        AudioSys.knifeWarn();
       }
     }
     for (var i = knives.length - 1; i >= 0; i--) {
       var k = knives[i];
+      if (k.state === "warn") {
+        k.warnT -= dt;
+        if (k.warnT <= 0) { k.state = "fall"; AudioSys.knife(); }
+        continue;
+      }
       k.y += k.vy * dt;
       k.rot += k.vr * dt;
       if (k.y > 620) { knives.splice(i, 1); continue; }
@@ -220,8 +271,8 @@
       }
     }
 
-    // farmer catches the player
-    if (!player.hidden && overlap(player, farmer)) {
+    // farmer catches the player (dash i-frames let you pass through him)
+    if (!player.hidden && player.iframes <= 0 && overlap(player, farmer)) {
       hurtPlayer("The farmer grabbed you by the drumstick.");
     }
 
@@ -247,6 +298,12 @@
       if (p.life <= 0) particles.splice(j, 1);
     }
 
+    // rustle rings expand for 0.7s
+    for (var r = rings.length - 1; r >= 0; r--) {
+      rings[r].t += dt / 0.7;
+      if (rings[r].t >= 1) rings.splice(r, 1);
+    }
+
     updateHud();
   }
 
@@ -257,22 +314,36 @@
     }
     Render.ground(ctx, level ? level.name : "Farm");
     if (level) {
-      Render.walls(ctx, level.walls);
+      Render.decor(ctx, level.name, time);
+      Render.walls(ctx, level.walls, level.name);
       level.haystacks.forEach(function (h) { Render.haystack(ctx, h); });
       level.ovens.forEach(function (o) { Render.oven(ctx, o, time); });
       Render.exitGate(ctx, level.exit, time);
+      Render.exitEdgeArrow(ctx, player, level.exit, time);
       level.corn.forEach(function (c) { if (!c.taken) Render.corn(ctx, c, time); });
-      knives.forEach(function (k) { Render.knife(ctx, k); });
+      knives.forEach(function (k) { Render.knife(ctx, k, time); });
       Render.turkey(ctx, player, time);
+      // Straw over a hidden turkey: stealth must read instantly.
+      if (player.hidden) {
+        for (var hi = 0; hi < level.haystacks.length; hi++) {
+          var hs = level.haystacks[hi];
+          if (player.x + player.w / 2 > hs.x && player.x + player.w / 2 < hs.x + hs.w &&
+              player.y + player.h / 2 > hs.y && player.y + player.h / 2 < hs.y + hs.h) {
+            Render.haystackCover(ctx, hs);
+            break;
+          }
+        }
+      }
       Render.farmer(ctx, farmer, time);
       particles.forEach(function (p) { Render.particle(ctx, p); });
+      rings.forEach(function (rg) { Render.ring(ctx, rg.x, rg.y, rg.t, "#e8a838"); });
       // farmer state tag
       ctx.fillStyle = "rgba(58,36,16,0.85)";
       ctx.font = "bold 13px sans-serif";
-      ctx.fillText("Farmer: " + farmer.stateLabel(), 24, 588);
+      ctx.fillText("Farmer: " + farmer.stateLabel(), 24, 574);
       if (player.hidden) {
         ctx.fillStyle = "rgba(63,122,52,0.9)";
-        ctx.fillText("You are hidden — stay still!", 700, 588);
+        ctx.fillText("You are hidden — stay still!", 700, 574);
       }
     }
     ctx.restore();
@@ -334,10 +405,10 @@
   $("btn-retry").addEventListener("click", function () { startGame(); });
   $("btn-again").addEventListener("click", function () { startGame(); });
   $("btn-menu-caught").addEventListener("click", function () {
-    state = "title"; show("screen-caught", false); show("screen-title", true); show("hud", false);
+    state = "title"; show("screen-caught", false); show("screen-title", true); show("hud", false); show("exit-dist", false);
   });
   $("btn-menu-win").addEventListener("click", function () {
-    state = "title"; show("screen-win", false); show("screen-title", true); show("hud", false);
+    state = "title"; show("screen-win", false); show("screen-title", true); show("hud", false); show("exit-dist", false);
   });
   $("btn-sound").addEventListener("click", toggleSound);
 
@@ -347,7 +418,23 @@
     start: startGame,
     score: function () { return score; },
     levelName: function () { return level ? level.name : null; },
-    pos: function () { return player ? { x: Math.round(player.x), y: Math.round(player.y), fx: Math.round(farmer.x), fy: Math.round(farmer.y), lives: lives } : null; }
+    levelIndex: function () { return levelIndex; },
+    lives: function () { return lives; },
+    hidden: function () { return player ? player.hidden : false; },
+    farmerState: function () { return farmer ? farmer.state : null; },
+    exitDistM: function () {
+      if (!level || !player) return null;
+      return Math.round(Math.hypot(level.exit.x + level.exit.w / 2 - (player.x + 15),
+        level.exit.y + level.exit.h / 2 - (player.y + 15)) / 10);
+    },
+    knives: function () { return knives.map(function (k) { return k.state || "fall"; }); },
+    pos: function () { return player ? { x: Math.round(player.x), y: Math.round(player.y), fx: Math.round(farmer.x), fy: Math.round(farmer.y), lives: lives } : null; },
+    // Test-only helpers: place the player / farmer exactly.
+    warp: function (x, y) { if (player) { player.x = x; player.y = y; } },
+    warpFarmer: function (x, y) { if (farmer) { farmer.x = x; farmer.y = y; } },
+    setLives: function (n) { lives = n; updateHud(); },
+    loadLevel: loadLevel,
+    hurt: hurtPlayer
   };
 
   requestAnimationFrame(loop);
